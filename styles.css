@@ -967,3 +967,32 @@
 .fh-instant-flash .markdown-preview-section > div.is-flashing {
 	transition: none;
 }
+
+/* Adaptive size: the expanded panel grows with the window instead of staying
+   at the fixed width / max height from the settings (those are now minimums
+   for width and a floor for max height). It is centred on the collapsed
+   sidebar so a tall panel stays inside the note. */
+.floating-headings-collapsed {
+	max-height: max(var(--floating-headings-panel-max-height, 400px), 65vh);
+}
+
+.floating-headings-expanded {
+	top: 50%;
+	width: max-content;
+	min-width: var(--floating-headings-panel-width, 240px);
+	max-width: max(
+		var(--floating-headings-panel-width, 240px),
+		min(480px, 35vw)
+	);
+	max-height: max(var(--floating-headings-panel-max-height, 400px), 65vh);
+	transform: translate(4px, -50%);
+}
+
+.floating-headings-container.position-left .floating-headings-expanded {
+	transform: translate(-4px, -50%);
+}
+
+.floating-headings-expanded.visible,
+.floating-headings-container.position-left .floating-headings-expanded.visible {
+	transform: translateY(-50%);
+}
