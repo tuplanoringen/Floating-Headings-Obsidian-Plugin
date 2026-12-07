@@ -862,3 +862,94 @@
 		transition-duration: 0.01ms;
 	}
 }
+
+/* ================= floating-headings-custom: Notion-style look ================ */
+/* Appended overrides (kept separate from upstream rules to ease merging).
+   All colours come from Obsidian theme variables. */
+
+/* Collapsed sidebar: a bare column of short dashes, fixed spacing, scrolls
+   (scrollbar hidden) when it is taller than the panel max height. */
+.floating-headings-collapsed {
+	position: relative;
+	justify-content: flex-start;
+	gap: 9px;
+	height: auto;
+	max-height: var(--floating-headings-panel-max-height, 400px);
+	overflow-y: auto;
+	scrollbar-width: none;
+	padding: var(--size-4-2) 0;
+	background-color: transparent;
+	border: none;
+	opacity: 1;
+}
+
+.floating-headings-collapsed::-webkit-scrollbar {
+	display: none;
+}
+
+.theme-light .floating-headings-collapsed {
+	background-color: transparent;
+}
+
+.floating-headings-collapsed.hovered {
+	opacity: 1;
+}
+
+.floating-heading-line {
+	background-color: var(--text-faint);
+	border-radius: var(--radius-s);
+	opacity: 0.7;
+}
+
+.floating-headings-collapsed.hovered .floating-heading-line {
+	opacity: 1;
+}
+
+/* Current heading's line: brighter and full length. */
+.floating-heading-line.active {
+	width: 100%;
+	background-color: var(--text-normal);
+	opacity: 1;
+}
+
+/* Expanded panel: rounded card, small muted text, fade-in. */
+.floating-headings-expanded {
+	border: var(--border-width) solid var(--background-modifier-border);
+	border-radius: var(--radius-l);
+	box-shadow: var(--shadow-l);
+	padding: var(--size-4-2) var(--size-2-3);
+	transform: translateX(4px);
+}
+
+.theme-dark .floating-headings-expanded {
+	background-color: var(--background-secondary);
+}
+
+.floating-headings-container.position-left .floating-headings-expanded {
+	transform: translateX(-4px);
+}
+
+.floating-headings-expanded.visible,
+.floating-headings-container.position-left .floating-headings-expanded.visible {
+	transform: none;
+}
+
+.floating-heading-item {
+	color: var(--text-muted);
+	padding-top: var(--size-2-3);
+	padding-bottom: var(--size-2-3);
+}
+
+.floating-heading-item[data-level] {
+	font-weight: var(--font-normal);
+}
+
+.floating-heading-item:hover {
+	color: var(--text-normal);
+}
+
+/* Current heading in the expanded panel. */
+.floating-heading-item.active {
+	color: var(--text-accent);
+	font-weight: var(--font-medium);
+}
