@@ -2,70 +2,52 @@ import { MarkdownView } from "obsidian";
 import { HeadingInfo } from "./types";
 
 export class HeadingFinder {
-	static findClosestHeadingInEditMode(
+	/**
+	 * Index of the last heading at or before `line`, i.e. the heading of the
+	 * section containing that line. Null when `line` is before the first heading.
+	 */
+	static findHeadingAtOrBefore(
+		headings: HeadingInfo[],
+		line: number
+	): number | null {
+		let result: number | null = null;
+		let low = 0;
+		let high = headings.length - 1;
+
+		while (low <= high) {
+			const mid = Math.floor((low + high) / 2);
+			if (headings[mid].line <= line) {
+				result = mid;
+				low = mid + 1;
+			} else {
+				high = mid - 1;
+			}
+		}
+		return result;
+	}
+
+	/** Edit mode: the section containing the cursor. */
+	static findCurrentHeadingInEditMode(
 		markdownView: MarkdownView,
 		headings: HeadingInfo[]
 	): number | null {
 		const editor = markdownView.editor;
 		if (!editor || headings.length === 0) return null;
 
-		const cursor = editor.getCursor();
-		const currentLine = cursor.line;
-
-		let closestIndex = 0;
-		let closestDistance = Math.abs(headings[0].line - currentLine);
-
-		for (let i = 1; i < headings.length; i++) {
-			const distance = Math.abs(headings[i].line - currentLine);
-			if (distance < closestDistance) {
-				closestDistance = distance;
-				closestIndex = i;
-			}
-		}
-
-		return closestIndex;
+		return this.findHeadingAtOrBefore(headings, editor.getCursor().line);
 	}
 
-	static findClosestHeadingInReadingMode(
+	/** Reading mode: the section containing the line at the top of the viewport. */
+	static findCurrentHeadingInReadingMode(
 		markdownView: MarkdownView,
 		headings: HeadingInfo[]
 	): number | null {
-		const readingView = markdownView.containerEl.querySelector(
-			".markdown-reading-view"
-		);
-		if (!readingView || headings.length === 0) return null;
+		if (headings.length === 0) return null;
 
-		const currentScrollPosition =
-			markdownView.currentMode?.getScroll?.() ?? readingView.scrollTop;
+		const scroll = markdownView.currentMode?.getScroll?.();
+		if (typeof scroll !== "number" || isNaN(scroll)) return null;
 
-		const binarySearchClosestHeading = (
-			headings: HeadingInfo[],
-			targetScrollPosition: number
-		): number => {
-			let closestIndex = 0;
-			let low = 0;
-			let high = headings.length - 1;
-
-			while (low <= high) {
-				const mid = Math.floor((low + high) / 2);
-				const midLine = headings[mid].line;
-
-				if (midLine <= targetScrollPosition) {
-					closestIndex = mid;
-					low = mid + 1;
-				} else {
-					high = mid - 1;
-				}
-			}
-			return closestIndex;
-		};
-
-		const closestIndex = binarySearchClosestHeading(
-			headings,
-			currentScrollPosition + 1
-		);
-
-		return closestIndex;
+		return this.findHeadingAtOrBefore(headings, Math.floor(scroll) + 1);
 	}
 }
 

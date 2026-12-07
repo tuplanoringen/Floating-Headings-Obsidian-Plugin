@@ -39,6 +39,18 @@ export default class FloatingHeadingsPlugin extends Plugin {
 
 		this.eventBinder.bindAllEvents();
 
+		// Scroll highlight: reading mode follows scrolling, edit mode follows
+		// the cursor (DOM selection changes inside the editor).
+		this.registerDomEvent(
+			document,
+			"scroll",
+			(evt) => this.ui?.onPositionChange(evt.target),
+			{ capture: true, passive: true },
+		);
+		this.registerDomEvent(document, "selectionchange", () =>
+			this.ui?.onPositionChange(null),
+		);
+
 		const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
 		if (activeView) {
 			this.stateManager.handleActiveLeafChange(activeView.leaf);

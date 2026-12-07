@@ -24,11 +24,9 @@ export class FloatingHeadingsUIManager {
 
 	private collapsedHeadings: Set<string> = new Set();
 
-	private lastRenderedCollapsedHeadings: HeadingInfo[] = [];
 	private lastRenderedExpandedHeadings: HeadingInfo[] = [];
-	private lastCollapsedHeight: number = 0;
 	private currentSettingsClasses: string[] = [];
-	private currentHeightClass: string = "";
+	private positionFrame: number | null = null;
 
 	constructor(plugin: FloatingHeadingsPlugin) {
 		this.plugin = plugin;
@@ -215,18 +213,14 @@ export class FloatingHeadingsUIManager {
 		const headings = this.plugin.getCurrentHeadings();
 		if (headings.length === 0) return;
 
-		const closestHeadingIndex = this.findClosestHeading(
-			markdownView,
-			headings,
-		);
-		if (closestHeadingIndex === null) return;
+		const currentIndex = this.findCurrentHeading(markdownView, headings);
+		if (currentIndex === null) return;
 
-		const items = this.expandedPanel.querySelectorAll(
-			".floating-heading-item",
+		const targetItem = this.expandedPanel.querySelector<HTMLElement>(
+			`.floating-heading-item[data-index="${currentIndex}"]`,
 		);
-		const targetItem = items[closestHeadingIndex] as HTMLElement;
 
-		if (targetItem) {
+		if (targetItem && targetItem.offsetHeight > 0) {
 			const panelHeight = this.expandedPanel.clientHeight;
 			const itemHeight = targetItem.offsetHeight;
 			const itemTop = targetItem.offsetTop;
@@ -239,51 +233,49 @@ export class FloatingHeadingsUIManager {
 	updateCollapsedView() {
 		if (!this.collapsedSidebar || !this.containerElement) return;
 
-		const headings = this.plugin.getCurrentHeadings();
-		if (headings.length === 0) {
+		const entries = this.getCollapsedEntries(
+			this.plugin.getCurrentHeadings(),
+		);
+		this.collapsedSidebar.empty();
+
+		if (entries.length === 0) {
 			this.collapsedSidebar.addClass("hidden");
 			return;
 		}
 
 		this.collapsedSidebar.removeClass("hidden");
 
-		const maxHeight = this.plugin.settings.panelMaxHeight;
-		const maxLines = Math.floor((maxHeight - 8) / 9);
-		const fittingHeadings = headings.slice(0, maxLines);
-		const calculatedHeight = Math.min(
-			headings.length * this.expandedItemHeight + this.expandedPadding,
-			maxHeight,
+		const dynamicLevels = this.calculateDynamicLevels(
+			entries.map((entry) => entry.heading),
+		);
+		entries.forEach((entry, i) => {
+			this.collapsedSidebar!.appendChild(
+				this.createHeadingLine(entry.index, dynamicLevels[i]),
+			);
+		});
+
+		this.updateActiveHeading();
+	}
+
+	/**
+	 * Headings drawn in the collapsed sidebar: those no deeper than
+	 * `collapsedMaxLevel`. If the note has none that shallow, fall back to its
+	 * shallowest level so the sidebar is never empty when headings exist.
+	 */
+	private getCollapsedEntries(
+		headings: HeadingInfo[],
+	): { heading: HeadingInfo; index: number }[] {
+		if (headings.length === 0) return [];
+
+		const shallowest = Math.min(...headings.map((h) => h.level));
+		const limit = Math.max(
+			this.plugin.settings.collapsedMaxLevel,
+			shallowest,
 		);
 
-		const roundedHeight = Math.max(
-			20,
-			Math.min(800, Math.round(calculatedHeight / 20) * 20),
-		);
-
-		if (
-			roundedHeight !== this.lastCollapsedHeight ||
-			!this.areHeadingsEqual(
-				this.lastRenderedCollapsedHeadings,
-				fittingHeadings,
-			)
-		) {
-			if (this.currentHeightClass) {
-				this.containerElement.removeClass(this.currentHeightClass);
-			}
-
-			this.currentHeightClass = `fh-height-${roundedHeight}`;
-			this.containerElement.addClass(this.currentHeightClass);
-			this.lastCollapsedHeight = roundedHeight;
-
-			this.collapsedSidebar.empty();
-			fittingHeadings.forEach((heading, index) => {
-				this.collapsedSidebar!.appendChild(
-					this.createHeadingLine(heading, index),
-				);
-			});
-
-			this.lastRenderedCollapsedHeadings = [...fittingHeadings];
-		}
+		return headings
+			.map((heading, index) => ({ heading, index }))
+			.filter((entry) => entry.heading.level <= limit);
 	}
 
 	private areHeadingsEqual(
@@ -511,6 +503,7 @@ export class FloatingHeadingsUIManager {
 
 		DOMHelper.setElementAttributes(item, {
 			"data-level": dynamicLevel.toString(),
+			"data-index": index.toString(),
 			title: heading.text,
 		});
 
@@ -558,14 +551,12 @@ export class FloatingHeadingsUIManager {
 		return item;
 	}
 
-	private createHeadingLine(
-		heading: HeadingInfo,
-		index: number,
-	): HTMLElement {
+	private createHeadingLine(index: number, dynamicLevel: number): HTMLElement {
 		const line = DOMHelper.createDiv("floating-heading-line");
 
 		DOMHelper.setElementAttributes(line, {
-			"data-level": heading.level.toString(),
+			"data-level": dynamicLevel.toString(),
+			"data-index": index.toString(),
 		});
 
 		return line;
@@ -576,70 +567,118 @@ export class FloatingHeadingsUIManager {
 		if (!markdownView) return;
 
 		NavigationHelper.scrollToHeading(markdownView, heading);
-		this.setActiveHeading(index);
+		this.markActiveHeading(index);
 
 		if (this.plugin.settings.hidePanelOnNavigation) {
 			this.hideExpandedPanel();
 		}
 	}
 
-	private updateActiveHeading() {
-		if (!this.expandedPanel) return;
-
+	/**
+	 * Called on scroll and selection changes; recomputes the current heading
+	 * at most once per animation frame.
+	 */
+	onPositionChange(target: EventTarget | null) {
 		const markdownView = this.plugin.getActiveMarkdownView();
-		if (!markdownView) return;
+		if (!markdownView || !this.containerElement) return;
 
+		const source =
+			target instanceof Node ? target : activeDocument.activeElement;
+		if (!source || !markdownView.containerEl.contains(source)) return;
+		if (this.containerElement.contains(source)) return;
+
+		if (this.positionFrame !== null) return;
+		this.positionFrame = window.requestAnimationFrame(() => {
+			this.positionFrame = null;
+			this.updateActiveHeading();
+		});
+	}
+
+	private updateActiveHeading() {
+		const markdownView = this.plugin.getActiveMarkdownView();
 		const headings = this.plugin.getCurrentHeadings();
-		if (headings.length === 0) return;
 
-		const items = this.expandedPanel.querySelectorAll(
-			".floating-heading-item",
-		);
-		items.forEach((item) => item.removeClass("active"));
+		const currentIndex =
+			markdownView && headings.length > 0
+				? this.findCurrentHeading(markdownView, headings)
+				: null;
 
-		const closestHeading = this.findClosestHeading(markdownView, headings);
-		if (closestHeading !== null) {
-			const targetItem = Array.from(items).find(
-				(item, index) => index === closestHeading,
+		this.markActiveHeading(currentIndex);
+	}
+
+	/**
+	 * Marks the current heading: exactly in the expanded panel, and by its
+	 * representative line (itself, or the nearest preceding heading shown in
+	 * the sidebar) in the collapsed sidebar.
+	 */
+	private markActiveHeading(currentIndex: number | null) {
+		if (this.expandedPanel) {
+			this.expandedPanel
+				.querySelectorAll(".floating-heading-item.active")
+				.forEach((item) => item.removeClass("active"));
+
+			if (currentIndex !== null) {
+				this.expandedPanel
+					.querySelector(
+						`.floating-heading-item[data-index="${currentIndex}"]`,
+					)
+					?.addClass("active");
+			}
+		}
+
+		if (this.collapsedSidebar) {
+			const lines = Array.from(
+				this.collapsedSidebar.querySelectorAll<HTMLElement>(
+					".floating-heading-line",
+				),
 			);
-			if (targetItem) {
-				targetItem.addClass("active");
+
+			let representative: HTMLElement | null = null;
+			if (currentIndex !== null) {
+				for (const line of lines) {
+					if (parseInt(line.dataset.index ?? "-1") > currentIndex) break;
+					representative = line;
+				}
+			}
+
+			lines.forEach((line) =>
+				line.toggleClass("active", line === representative),
+			);
+
+			if (representative) {
+				this.keepLineVisible(this.collapsedSidebar, representative);
 			}
 		}
 	}
 
-	private setActiveHeading(headingIndex: number) {
-		if (!this.expandedPanel) return;
+	private keepLineVisible(container: HTMLElement, line: HTMLElement) {
+		if (container.scrollHeight <= container.clientHeight) return;
 
-		const items = this.expandedPanel.querySelectorAll(
-			".floating-heading-item",
-		);
+		const margin = 24;
+		const top = line.offsetTop;
+		const bottom = top + line.offsetHeight;
 
-		items.forEach((item) => item.removeClass("active"));
-
-		const targetItem = items[headingIndex];
-		if (targetItem) {
-			targetItem.addClass("active");
+		if (top < container.scrollTop + margin) {
+			container.scrollTop = Math.max(0, top - margin);
+		} else if (bottom > container.scrollTop + container.clientHeight - margin) {
+			container.scrollTop = bottom - container.clientHeight + margin;
 		}
 	}
 
-	private findClosestHeading(
+	private findCurrentHeading(
 		markdownView: MarkdownView,
 		headings: HeadingInfo[],
 	): number | null {
-		const isReadingMode = this.plugin.isReadingMode();
-
-		if (isReadingMode) {
-			return HeadingFinder.findClosestHeadingInReadingMode(
-				markdownView,
-				headings,
-			);
-		} else {
-			return HeadingFinder.findClosestHeadingInEditMode(
+		if (this.plugin.isReadingMode()) {
+			return HeadingFinder.findCurrentHeadingInReadingMode(
 				markdownView,
 				headings,
 			);
 		}
+		return HeadingFinder.findCurrentHeadingInEditMode(
+			markdownView,
+			headings,
+		);
 	}
 
 	togglePanelLock() {
@@ -693,6 +732,11 @@ export class FloatingHeadingsUIManager {
 			this.hoverTimeout = null;
 		}
 
+		if (this.positionFrame !== null) {
+			window.cancelAnimationFrame(this.positionFrame);
+			this.positionFrame = null;
+		}
+
 		if (this.containerElement) {
 			this.containerElement.remove();
 		}
@@ -705,10 +749,7 @@ export class FloatingHeadingsUIManager {
 		this.filterQuery = "";
 		this.filteredHeadings = [];
 		this.collapsedHeadings.clear();
-		this.lastRenderedCollapsedHeadings = [];
 		this.lastRenderedExpandedHeadings = [];
-		this.lastCollapsedHeight = 0;
-		this.currentHeightClass = "";
 	}
 	refresh() {
 		this.applySettingsClasses();

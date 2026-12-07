@@ -100,6 +100,35 @@ export class FloatingHeadingsSettingTab extends PluginSettingTab {
 					}),
 			);
 
+		new Setting(containerEl)
+			.setName("Collapsed sidebar max level")
+			.setDesc(
+				"Only draw lines for headings up to this level (1-6) in the collapsed sidebar. Deeper headings still appear in the expanded panel; while you are in one, the line of its nearest shallower heading is highlighted.",
+			)
+			.addSlider((slider) =>
+				slider
+					.setLimits(1, 6, 1)
+					.setValue(this.plugin.settings.collapsedMaxLevel)
+					.setDynamicTooltip()
+					.onChange(async (value) => {
+						this.plugin.settings.collapsedMaxLevel = value;
+						await this.plugin.saveSettings();
+						this.plugin.ui?.refresh();
+					}),
+			)
+			.addExtraButton((button) =>
+				button
+					.setIcon("rotate-ccw")
+					.setTooltip("Restore default")
+					.onClick(async () => {
+						this.plugin.settings.collapsedMaxLevel =
+							DEFAULT_SETTINGS.collapsedMaxLevel;
+						await this.plugin.saveSettings();
+						this.plugin.ui?.refresh();
+						this.display();
+					}),
+			);
+
 		new Setting(containerEl).setName("Appearance").setHeading();
 
 		new Setting(containerEl)

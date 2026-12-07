@@ -315,7 +315,10 @@ export class FloatingHeadingsStateManager {
 	}
 
 	isReadingMode(): boolean {
-		return this.currentMode === "preview" || !this.currentMode;
+		// Read the live mode: the cached one is only refreshed on layout-change,
+		// which does not fire for every mode switch.
+		const mode = this.activeMarkdownView?.getMode?.() ?? this.currentMode;
+		return mode === "preview" || !mode;
 	}
 
 	clearCache(): void {

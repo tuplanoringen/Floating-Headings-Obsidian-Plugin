@@ -11,6 +11,7 @@ export interface FloatingHeadingsSettings {
 	animationDuration: number;
 	sidebarPosition: "left" | "right";
 	maxHeadingLevel: number;
+	collapsedMaxLevel: number;
 	panelWidth: number;
 	panelMaxHeight: number;
 	collapsedWidth: number;
@@ -30,11 +31,12 @@ export const DEFAULT_SETTINGS: FloatingHeadingsSettings = {
 	animationDuration: 150,
 	sidebarPosition: "right",
 	maxHeadingLevel: 6,
+	collapsedMaxLevel: 3,
 	panelWidth: 240,
 	panelMaxHeight: 400,
 	collapsedWidth: 16,
 	lineThickness: 2,
-	panelScrollPosition: "previous",
+	panelScrollPosition: "closest",
 	parseHtmlElements: false,
 	useCustomRegex: false,
 	customRegexPatterns: [""],
