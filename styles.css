@@ -953,3 +953,17 @@
 	color: var(--text-accent);
 	font-weight: var(--font-medium);
 }
+
+/* Jump flash: Obsidian's .is-flashing fades in over 0.25 s, so the target
+   heading looks late. During our own jumps, show it at full strength at once
+   and keep only the fade-out. */
+.fh-instant-flash .markdown-preview-section > div {
+	transition:
+		color 0.25s ease,
+		background-color 0.25s ease;
+}
+
+.fh-instant-flash .is-flashing,
+.fh-instant-flash .markdown-preview-section > div.is-flashing {
+	transition: none;
+}

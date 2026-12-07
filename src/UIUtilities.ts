@@ -52,6 +52,12 @@ export class HeadingFinder {
 }
 
 export class NavigationHelper {
+	/** Class that makes the flash appear at full strength at once (see styles.css). */
+	static readonly INSTANT_FLASH_CLASS = "fh-instant-flash";
+	/** Longer than Obsidian's longest flash (3 s in reading mode) plus its fade-out. */
+	private static readonly INSTANT_FLASH_MS = 3500;
+	private static instantFlashTimers = new WeakMap<HTMLElement, number>();
+
 	/**
 	 * Jump to the heading the same way the core Outline does: scrolls to the
 	 * line and makes Obsidian flash it, in both edit and reading mode.
@@ -62,7 +68,23 @@ export class NavigationHelper {
 	): void {
 		if (!markdownView.file) return;
 
+		this.enableInstantFlash(markdownView.containerEl);
 		markdownView.setEphemeralState({ line: heading.line });
+	}
+
+	/** Scope the instant flash to this view, and only around our own jumps. */
+	private static enableInstantFlash(viewEl: HTMLElement): void {
+		const previous = this.instantFlashTimers.get(viewEl);
+		if (previous !== undefined) window.clearTimeout(previous);
+
+		viewEl.addClass(this.INSTANT_FLASH_CLASS);
+		this.instantFlashTimers.set(
+			viewEl,
+			window.setTimeout(() => {
+				viewEl.removeClass(this.INSTANT_FLASH_CLASS);
+				this.instantFlashTimers.delete(viewEl);
+			}, this.INSTANT_FLASH_MS)
+		);
 	}
 }
 
