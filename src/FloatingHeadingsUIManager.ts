@@ -117,6 +117,10 @@ export class FloatingHeadingsUIManager {
 		DOMHelper.addEventListeners(panel, {
 			mouseenter: () => this.onMouseEnter(),
 			mouseleave: () => this.onMouseLeave(),
+			// The panel is mounted inside the editor; a click bubbling up to it
+			// makes Obsidian clear the jump flash immediately.
+			mousedown: (e) => e.stopPropagation(),
+			click: (e) => e.stopPropagation(),
 		});
 
 		if (this.plugin.settings.enableFilter) {

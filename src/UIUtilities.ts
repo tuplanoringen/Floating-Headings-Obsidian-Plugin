@@ -52,18 +52,17 @@ export class HeadingFinder {
 }
 
 export class NavigationHelper {
+	/**
+	 * Jump to the heading the same way the core Outline does: scrolls to the
+	 * line and makes Obsidian flash it, in both edit and reading mode.
+	 */
 	static scrollToHeading(
 		markdownView: MarkdownView,
 		heading: HeadingInfo
 	): void {
-		const file = markdownView.file;
-		if (!file) return;
+		if (!markdownView.file) return;
 
-		const currentMode = markdownView.currentMode;
-
-		if (currentMode && typeof currentMode.applyScroll === "function") {
-			currentMode.applyScroll(heading.line);
-		}
+		markdownView.setEphemeralState({ line: heading.line });
 	}
 }
 
