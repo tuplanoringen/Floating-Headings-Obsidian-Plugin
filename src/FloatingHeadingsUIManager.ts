@@ -27,6 +27,9 @@ export class FloatingHeadingsUIManager {
 	private lastRenderedExpandedHeadings: HeadingInfo[] = [];
 	private currentSettingsClasses: string[] = [];
 	private positionFrame: number | null = null;
+	/** While a jump settles, keep the clicked heading marked (see handleHeadingClick). */
+	private jumpSettleTimeout: number | null = null;
+	private static readonly JUMP_SETTLE_MS = 400;
 
 	constructor(plugin: FloatingHeadingsPlugin) {
 		this.plugin = plugin;
@@ -573,14 +576,24 @@ export class FloatingHeadingsUIManager {
 		NavigationHelper.scrollToHeading(markdownView, heading);
 		this.markActiveHeading(index);
 
+		// The jump scrolls in steps (Obsidian, then our top alignment); ignore
+		// the intermediate positions and recompute once it has settled.
+		if (this.jumpSettleTimeout !== null) {
+			window.clearTimeout(this.jumpSettleTimeout);
+		}
+		this.jumpSettleTimeout = window.setTimeout(() => {
+			this.jumpSettleTimeout = null;
+			this.updateActiveHeading();
+		}, FloatingHeadingsUIManager.JUMP_SETTLE_MS);
+
 		if (this.plugin.settings.hidePanelOnNavigation) {
 			this.hideExpandedPanel();
 		}
 	}
 
 	/**
-	 * Called on scroll and selection changes; recomputes the current heading
-	 * at most once per animation frame.
+	 * Called on scroll; recomputes the current heading at most once per
+	 * animation frame.
 	 */
 	onPositionChange(target: EventTarget | null) {
 		const markdownView = this.plugin.getActiveMarkdownView();
@@ -591,6 +604,7 @@ export class FloatingHeadingsUIManager {
 		if (!source || !markdownView.containerEl.contains(source)) return;
 		if (this.containerElement.contains(source)) return;
 
+		if (this.jumpSettleTimeout !== null) return;
 		if (this.positionFrame !== null) return;
 		this.positionFrame = window.requestAnimationFrame(() => {
 			this.positionFrame = null;
@@ -673,15 +687,10 @@ export class FloatingHeadingsUIManager {
 		markdownView: MarkdownView,
 		headings: HeadingInfo[],
 	): number | null {
-		if (this.plugin.isReadingMode()) {
-			return HeadingFinder.findCurrentHeadingInReadingMode(
-				markdownView,
-				headings,
-			);
-		}
-		return HeadingFinder.findCurrentHeadingInEditMode(
+		return HeadingFinder.findCurrentHeading(
 			markdownView,
 			headings,
+			this.plugin.isReadingMode(),
 		);
 	}
 
@@ -739,6 +748,11 @@ export class FloatingHeadingsUIManager {
 		if (this.positionFrame !== null) {
 			window.cancelAnimationFrame(this.positionFrame);
 			this.positionFrame = null;
+		}
+
+		if (this.jumpSettleTimeout !== null) {
+			window.clearTimeout(this.jumpSettleTimeout);
+			this.jumpSettleTimeout = null;
 		}
 
 		if (this.containerElement) {

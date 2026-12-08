@@ -26,28 +26,79 @@ export class HeadingFinder {
 		return result;
 	}
 
-	/** Edit mode: the section containing the cursor. */
-	static findCurrentHeadingInEditMode(
-		markdownView: MarkdownView,
-		headings: HeadingInfo[]
-	): number | null {
-		const editor = markdownView.editor;
-		if (!editor || headings.length === 0) return null;
+	/** Reading position: this fraction of the viewport height from its top. */
+	static readonly READING_POSITION_RATIO = 0.25;
 
-		return this.findHeadingAtOrBefore(headings, editor.getCursor().line);
-	}
-
-	/** Reading mode: the section containing the line at the top of the viewport. */
-	static findCurrentHeadingInReadingMode(
+	/**
+	 * The section at the reading position (a quarter down the viewport), in
+	 * both edit and reading mode. Null when that position is before the first
+	 * heading.
+	 */
+	static findCurrentHeading(
 		markdownView: MarkdownView,
-		headings: HeadingInfo[]
+		headings: HeadingInfo[],
+		isReadingMode: boolean
 	): number | null {
 		if (headings.length === 0) return null;
 
+		const line = isReadingMode
+			? this.getReadingModeLine(markdownView)
+			: this.getEditModeLine(markdownView);
+		if (line === null) return null;
+
+		return this.findHeadingAtOrBefore(headings, line);
+	}
+
+	/** Line at the reading position, from CodeMirror's layout. */
+	private static getEditModeLine(markdownView: MarkdownView): number | null {
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		const cm = (markdownView.editor as any)?.cm;
+		if (cm?.lineBlockAtHeight && cm.scrollDOM && cm.state) {
+			const rect = cm.scrollDOM.getBoundingClientRect();
+			const y =
+				rect.top + rect.height * this.READING_POSITION_RATIO - cm.documentTop;
+			const block = cm.lineBlockAtHeight(Math.max(0, y));
+			return cm.state.doc.lineAt(block.from).number - 1;
+		}
+		return this.getTopLine(markdownView);
+	}
+
+	/**
+	 * Line at the reading position, from the rendered sections of the reading
+	 * view (a heading always starts its own section). Sections far off screen
+	 * may be unrendered; the one at the reading position never is.
+	 */
+	private static getReadingModeLine(markdownView: MarkdownView): number | null {
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		const sections = (markdownView.previewMode as any)?.renderer?.sections;
+		const viewEl = markdownView.containerEl.querySelector(
+			".markdown-preview-view"
+		);
+		if (Array.isArray(sections) && viewEl) {
+			const rect = viewEl.getBoundingClientRect();
+			const y = rect.top + rect.height * this.READING_POSITION_RATIO;
+			let line: number | null = null;
+
+			for (const section of sections) {
+				const el: HTMLElement | undefined = section?.el;
+				if (!el || !el.isConnected) continue;
+				const sectionRect = el.getBoundingClientRect();
+				if (sectionRect.height === 0) continue;
+				if (sectionRect.top > y) break;
+				if (typeof section.start?.line === "number") {
+					line = section.start.line;
+				}
+			}
+			if (line !== null) return line;
+		}
+		return this.getTopLine(markdownView);
+	}
+
+	/** Fallback: the line at the top of the viewport. */
+	private static getTopLine(markdownView: MarkdownView): number | null {
 		const scroll = markdownView.currentMode?.getScroll?.();
 		if (typeof scroll !== "number" || isNaN(scroll)) return null;
-
-		return this.findHeadingAtOrBefore(headings, Math.floor(scroll) + 1);
+		return Math.floor(scroll) + 1;
 	}
 }
 
@@ -70,6 +121,20 @@ export class NavigationHelper {
 
 		this.enableInstantFlash(markdownView.containerEl);
 		markdownView.setEphemeralState({ line: heading.line });
+
+		// In edit mode Obsidian centres the target line (in CodeMirror's next
+		// measure frame); afterwards put it at the top as in reading mode, so
+		// the current heading (read a quarter down the viewport) is the one
+		// just jumped to.
+		if (markdownView.getMode() === "source") {
+			window.requestAnimationFrame(() =>
+				window.requestAnimationFrame(() => {
+					if (markdownView.getMode() === "source") {
+						markdownView.currentMode.applyScroll(heading.line);
+					}
+				})
+			);
+		}
 	}
 
 	/** Scope the instant flash to this view, and only around our own jumps. */
